@@ -1,0 +1,259 @@
+
+//* =====================================
+   EN RUTA - DISEÑO FUTURISTA
+   Estilo visual principal
+===================================== */
+:root {
+  --bg: #050B18;
+  --panel: #0C1729;
+  --cyan: #00D9FF;
+  --blue: #087BFF;
+  --red: #FF263F;
+  --white: #F3F8FF;
+  --muted: #91A7C2;
+  --border: rgba(0,217,255,.25);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--white);
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+
+button:active {
+  transform: scale(.96);
+}
+
+/* BARRA SUPERIOR */
+
+.topbar {
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 5px 25px rgba(0,0,0,.25);
+}
+
+.brand img {
+  border: 1px solid var(--cyan);
+  animation: logoGlow 3s infinite alternate;
+}
+
+@keyframes logoGlow {
+  from {
+    box-shadow: 0 0 8px rgba(0,217,255,.25);
+  }
+  to {
+    box-shadow: 0 0 22px rgba(0,217,255,.65);
+  }
+}
+
+/* PORTADA */
+
+.hero {
+  isolation: isolate;
+  box-shadow:
+    0 0 25px rgba(0,217,255,.08),
+    inset 0 0 30px rgba(0,217,255,.04);
+  animation: appear .8s ease both;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      120deg,
+      transparent 20%,
+      rgba(0,217,255,.08),
+      transparent 80%
+    );
+  animation: lightMove 6s linear infinite;
+}
+
+@keyframes lightMove {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ESTADO DEL SISTEMA */
+
+.status-dot {
+  animation: pulse 1.8s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    box-shadow: 0 0 5px #28E6A1;
+  }
+  50% {
+    box-shadow: 0 0 17px #28E6A1;
+  }
+}
+
+/* TARJETAS */
+
+.feature {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 7px 18px rgba(0,0,0,.18);
+}
+
+.feature::after {
+  content: "";
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  right: -45px;
+  bottom: -45px;
+  border-radius: 50%;
+  background: rgba(0,217,255,.08);
+  transition: .3s;
+}
+
+.feature:hover {
+  border-color: var(--cyan);
+  box-shadow: 0 0 18px rgba(0,217,255,.18);
+}
+
+.feature:hover::after {
+  transform: scale(2);
+}
+
+.feature .emoji {
+  filter: drop-shadow(0 0 7px rgba(0,217,255,.4));
+}
+
+/* EMERGENCIAS */
+
+.sos-card {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 20px rgba(255,38,63,.1);
+}
+
+.sos-button {
+  animation: sosGlow 2s infinite alternate;
+}
+
+@keyframes sosGlow {
+  from {
+    box-shadow: 0 0 8px rgba(255,38,63,.3);
+  }
+  to {
+    box-shadow: 0 0 24px rgba(255,38,63,.7);
+  }
+}
+
+/* NAVEGACIÓN INFERIOR */
+
+.bottom-nav {
+  box-shadow: 0 -5px 25px rgba(0,0,0,.35);
+}
+
+.nav-item {
+  transition: color .2s, transform .2s;
+}
+
+.nav-item:hover {
+  color: var(--cyan);
+  transform: translateY(-3px);
+}
+
+/* SCROLL */
+
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #087BFF;
+  border-radius: 10px;
+}
+
+/* FORMULARIOS Y PANELES FUTUROS */
+
+input,
+textarea,
+select {
+  max-width: 100%;
+  background: #0C1729;
+  color: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0,217,255,.15);
+}
+
+/* PANTALLAS PEQUEÑAS */
+
+@media (max-width: 380px) {
+  .container {
+    padding: 13px;
+  }
+
+  .hero {
+    padding: 20px 15px;
+  }
+
+  .feature {
+    min-height: 115px;
+    padding: 13px 10px;
+  }
+
+  .feature strong {
+    font-size: 13px;
+  }
+}
+
+/* ACCESIBILIDAD */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
