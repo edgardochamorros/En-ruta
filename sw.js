@@ -1,13 +1,14 @@
 
 /* EN RUTA - SERVICE WORKER */
 
-const CACHE_NAME = "enruta-v2";
+const CACHE_NAME = "enruta-v3";
 
 const ARCHIVOS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./community.js",
   "./supabase.js",
   "./manifest.json",
   "./icon-192.png",
