@@ -1,7 +1,7 @@
 
 /* EN RUTA - SERVICE WORKER */
 
-const CACHE_NAME = "enruta-v1";
+const CACHE_NAME = "enruta-v2";
 
 const ARCHIVOS = [
   "./",
