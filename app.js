@@ -1,9 +1,9 @@
 
-// ================================================
-// EN RUTA 3.0
-// APLICACION PRINCIPAL
-// SUPABASE + AUTENTICACION + MODULOS
-// ================================================
+// =====================================================
+// EN RUTA 3.0.1
+// APLICACION PRINCIPAL RECONSTRUIDA
+// PARTE 1 DE 3
+// =====================================================
 
 (() => {
   "use strict";
@@ -11,19 +11,15 @@
   if (window.__ENRUTA_APP_STARTED__) return;
   window.__ENRUTA_APP_STARTED__ = true;
 
-  const VERSION = "3.0.0";
+  const VERSION = "3.0.1";
   const main = document.querySelector("#inicio");
 
   if (!main) {
-    console.error("EN RUTA: No se encontro #inicio");
+    console.error("EN RUTA: No se encontró #inicio");
     return;
   }
 
   const originalHome = main.innerHTML;
-
-  // ================================================
-  // CONFIGURACION
-  // ================================================
 
   const MODULES = {
     rutas: {
@@ -53,6 +49,7 @@
   };
 
   const STORAGE = {
+    routes: "enruta_routes_v3",
     vehicles: "enruta_vehicles_v3",
     groups: "enruta_groups_v3",
     messages: "enruta_messages_v3",
@@ -64,6 +61,7 @@
   let currentUser = null;
   let currentSection = "inicio";
   let authSubscription = null;
+  let currentGroupId = null;
 
   const $ = (selector, root = document) =>
     root.querySelector(selector);
@@ -94,7 +92,7 @@
       const value = localStorage.getItem(key);
       return value ? JSON.parse(value) : fallback;
     } catch (error) {
-      console.error("EN RUTA: Error leyendo almacenamiento", error);
+      console.error("EN RUTA almacenamiento:", error);
       return fallback;
     }
   }
@@ -104,7 +102,7 @@
       localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch (error) {
-      console.error("EN RUTA: Error guardando", error);
+      console.error("EN RUTA guardado:", error);
       notify("No se pudo guardar. Comprueba el espacio disponible.");
       return false;
     }
@@ -113,7 +111,8 @@
   function makeId() {
     return crypto.randomUUID
       ? crypto.randomUUID()
-      : Date.now().toString(36) + Math.random().toString(36).slice(2);
+      : Date.now().toString(36) +
+        Math.random().toString(36).slice(2);
   }
 
   function dateText(value) {
@@ -123,19 +122,10 @@
     return date.toLocaleDateString("es-CL");
   }
 
-  function localOnlyNotice() {
-    return `
-      <div class="enruta-status">
-        <strong>Almacenamiento local</strong><br>
-        Estos datos se guardan en este dispositivo.
-        Todavía no están sincronizados con Supabase.
-      </div>
-    `;
-  }
-
   function requireUser() {
     if (!currentUser) {
       showAuth();
+      notify("Inicia sesión para utilizar esta función.");
       return false;
     }
     return true;
@@ -147,8 +137,18 @@
     button.textContent = loading ? "PROCESANDO..." : text;
   }
 
+  function localOnlyNotice() {
+    return `
+      <div class="enruta-status">
+        <strong>Almacenamiento local</strong><br>
+        Los datos de este módulo se guardan en este dispositivo.
+        No están sincronizados con otros usuarios.
+      </div>
+    `;
+  }
+
   // ================================================
-  // ESTILOS ADICIONALES
+  // ESTILOS
   // ================================================
 
   function addStyles() {
@@ -468,6 +468,7 @@
         color:#00d9ff;
         border:1px solid rgba(0,217,255,.3);
         border-radius:9px;
+        cursor:pointer;
       }
 
       .enruta-tag {
@@ -496,6 +497,11 @@
         border-color:#ff536a !important;
       }
 
+      .enruta-module textarea {
+        min-height:90px;
+        resize:vertical;
+      }
+
       @media(max-width:360px) {
         .enruta-grid {
           grid-template-columns:1fr;
@@ -507,7 +513,7 @@
   }
 
   // ================================================
-  // SUPABASE
+  // CONEXIÓN SUPABASE
   // ================================================
 
   function findDatabase() {
@@ -523,7 +529,7 @@
 
     if (!db || !db.auth || typeof db.from !== "function") {
       console.error(
-        "EN RUTA: No se encontró una conexión Supabase válida. Revisa supabase.js."
+        "EN RUTA: No se encontró Supabase. Revisa supabase.js."
       );
       return false;
     }
@@ -532,7 +538,7 @@
   }
 
   // ================================================
-  // AUTENTICACION
+  // INTERFAZ DE AUTENTICACIÓN
   // ================================================
 
   function createAuth() {
@@ -545,7 +551,6 @@
     overlay.innerHTML = `
       <div class="auth-card">
         <div class="auth-logo">EN RUTA</div>
-
         <div class="auth-subtitle">
           CONDUCE · CONECTA · PROTEGE
         </div>
@@ -659,7 +664,6 @@
           email: $("#loginEmail").value.trim(),
           password: $("#loginPassword").value
         });
-
         if (error) throw error;
       } catch (error) {
         $("#authError").textContent =
@@ -671,7 +675,6 @@
 
     $("#registerForm").onsubmit = async event => {
       event.preventDefault();
-
       if (!checkDatabase()) return;
 
       const button = event.submitter;
@@ -681,18 +684,14 @@
         const { data, error } = await db.auth.signUp({
           email: $("#registerEmail").value.trim(),
           password: $("#registerPassword").value,
-          options: {
-            emailRedirectTo: location.origin
-          }
+          options: { emailRedirectTo: location.origin }
         });
 
         if (error) throw error;
 
-        if (!data.session) {
-          notify("Cuenta creada. Revisa tu correo y confirma tu dirección.");
-        } else {
-          notify("Cuenta creada correctamente.");
-        }
+        notify(data.session
+          ? "Cuenta creada correctamente."
+          : "Cuenta creada. Revisa tu correo y confirma tu dirección.");
       } catch (error) {
         $("#authError").textContent =
           error.message || "No se pudo crear la cuenta.";
@@ -703,7 +702,6 @@
 
     $("#recoveryForm").onsubmit = async event => {
       event.preventDefault();
-
       if (!checkDatabase()) return;
 
       const button = event.submitter;
@@ -744,7 +742,7 @@
     if (!checkDatabase()) {
       showAuth();
       $("#authError").textContent =
-        "No se encontró Supabase. Comprueba la configuración de supabase.js.";
+        "No se encontró Supabase. Comprueba supabase.js.";
       return;
     }
 
@@ -761,24 +759,20 @@
         showAuth();
       }
 
-      if (authSubscription) {
-        authSubscription.unsubscribe();
-      }
+      if (authSubscription) authSubscription.unsubscribe();
 
-      const result = db.auth.onAuthStateChange(
-        (_event, session) => {
-          currentUser = session?.user || null;
+      const result = db.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
 
-          if (currentUser) {
-            hideAuth();
-            addUserBar();
-          } else {
-            showAuth();
-            removeUserBar();
-            goHome();
-          }
+        if (currentUser) {
+          hideAuth();
+          addUserBar();
+        } else {
+          showAuth();
+          removeUserBar();
+          goHome();
         }
-      );
+      });
 
       authSubscription = result.data?.subscription || null;
 
@@ -790,8 +784,10 @@
     }
   }
 
+  // La continuación está en la PARTE 2.
+        
   // ================================================
-  // USUARIO Y NAVEGACION
+  // USUARIO Y NAVEGACIÓN
   // ================================================
 
   function addUserBar() {
@@ -818,13 +814,13 @@
   }
 
   function removeUserBar() {
-    const old = $("#enrutaUserBar");
-    if (old) old.remove();
+    $("#enrutaUserBar")?.remove();
   }
 
   function updateNav(section) {
     $$(".nav-item").forEach(item => {
-      const active = item.getAttribute("href") === "#inicio"
+      const href = item.getAttribute("href");
+      const active = href === "#inicio"
         ? section === "inicio"
         : item.dataset.section === section;
 
@@ -837,4 +833,695 @@
     currentSection = "inicio";
     updateNav("inicio");
 
-    if (current
+    if (currentUser) addUserBar();
+  }
+
+  function openSection(section) {
+    if (section === "inicio") {
+      goHome();
+      return;
+    }
+
+    if (!MODULES[section]) return;
+    if (!requireUser()) return;
+
+    currentSection = section;
+    updateNav(section);
+
+    const renderers = {
+      rutas: renderRoutes,
+      vehiculos: renderVehicles,
+      lugares: renderPlaces,
+      grupos: renderGroups,
+      comunicacion: renderCommunication,
+      perfil: renderProfile
+    };
+
+    renderers[section]();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function moduleShell(section, content) {
+    const module = MODULES[section];
+
+    main.innerHTML = `
+      <section class="enruta-module">
+        <button class="back-button" data-action="home" type="button">
+          ← VOLVER AL INICIO
+        </button>
+
+        <div class="enruta-tag">EN RUTA · ${VERSION}</div>
+        <h1 class="module-title">${module.title}</h1>
+        <p class="module-description">
+          ${module.description}
+        </p>
+
+        ${content}
+      </section>
+    `;
+
+    addUserBar();
+  }
+
+  function emptyMessage(message) {
+    return `<div class="enruta-empty">${escapeHTML(message)}</div>`;
+  }
+
+  function deleteButton(type, id) {
+    return `
+      <button class="enruta-delete"
+        data-action="delete"
+        data-type="${escapeHTML(type)}"
+        data-id="${escapeHTML(id)}"
+        type="button">
+        ELIMINAR
+      </button>
+    `;
+  }
+
+  // ================================================
+  // MÓDULO: RUTAS
+  // ================================================
+
+  function renderRoutes() {
+    const routes = getLocal(STORAGE.routes, []);
+
+    const cards = routes.map(route => `
+      <article class="enruta-card">
+        <h3>${escapeHTML(route.name)}</h3>
+        <p>
+          <strong>Origen:</strong> ${escapeHTML(route.origin)}<br>
+          <strong>Destino:</strong> ${escapeHTML(route.destination)}<br>
+          <strong>Distancia:</strong> ${escapeHTML(route.distance || "No indicada")}<br>
+          <strong>Fecha:</strong> ${dateText(route.date)}
+        </p>
+        <p>${escapeHTML(route.notes || "")}</p>
+        ${deleteButton("route", route.id)}
+      </article>
+    `).join("");
+
+    moduleShell("rutas", `
+      <form class="enruta-form" id="routeForm">
+        <h2>Guardar recorrido</h2>
+
+        <label>Nombre de la ruta</label>
+        <input name="name" required placeholder="Ej. Iquique a Santiago">
+
+        <label>Ciudad de origen</label>
+        <input name="origin" required placeholder="Origen">
+
+        <label>Ciudad de destino</label>
+        <input name="destination" required placeholder="Destino">
+
+        <label>Distancia aproximada</label>
+        <input name="distance" placeholder="Ej. 1.800 km">
+
+        <label>Fecha del viaje</label>
+        <input name="date" type="date">
+
+        <label>Notas y paradas</label>
+        <textarea name="notes" placeholder="Peajes, combustible, descansos..."></textarea>
+
+        <button class="enruta-primary" type="submit">
+          GUARDAR RUTA
+        </button>
+      </form>
+
+      <h2>Mis recorridos</h2>
+      ${cards || emptyMessage("Todavía no tienes rutas guardadas.")}
+      ${localOnlyNotice()}
+    `);
+  }
+
+  // ================================================
+  // MÓDULO: VEHÍCULOS Y MANTENIMIENTO
+  // ================================================
+
+  function renderVehicles() {
+    const vehicles = getLocal(STORAGE.vehicles, []);
+
+    const cards = vehicles.map(vehicle => `
+      <article class="enruta-card">
+        <h3>${escapeHTML(vehicle.name)}</h3>
+        <p>
+          <strong>Tipo:</strong> ${escapeHTML(vehicle.type)}<br>
+          <strong>Marca:</strong> ${escapeHTML(vehicle.brand)}<br>
+          <strong>Modelo:</strong> ${escapeHTML(vehicle.model)}<br>
+          <strong>Patente:</strong> ${escapeHTML(vehicle.plate)}<br>
+          <strong>Kilometraje:</strong> ${escapeHTML(vehicle.km || "No indicado")}
+        </p>
+        <div class="enruta-message">
+          <strong>Mantenimiento</strong>
+          <p>${escapeHTML(vehicle.maintenance || "Sin registros")}</p>
+        </div>
+        ${deleteButton("vehicle", vehicle.id)}
+      </article>
+    `).join("");
+
+    moduleShell("vehiculos", `
+      <form class="enruta-form" id="vehicleForm">
+        <h2>Registrar vehículo</h2>
+
+        <label>Nombre identificador</label>
+        <input name="name" required placeholder="Mi vehículo">
+
+        <label>Tipo de vehículo</label>
+        <select name="type" required>
+          <option value="">Seleccionar</option>
+          <option>Motocicleta</option>
+          <option>Automóvil</option>
+          <option>Camioneta</option>
+          <option>Camión</option>
+          <option>Otro</option>
+        </select>
+
+        <label>Marca</label>
+        <input name="brand" placeholder="Marca">
+
+        <label>Modelo</label>
+        <input name="model" placeholder="Modelo">
+
+        <label>Patente</label>
+        <input name="plate" placeholder="Patente">
+
+        <label>Kilometraje actual</label>
+        <input name="km" type="number" min="0" placeholder="Kilómetros">
+
+        <label>Registro de mantenimiento</label>
+        <textarea name="maintenance"
+          placeholder="Aceite, filtros, neumáticos, frenos..."></textarea>
+
+        <button class="enruta-primary" type="submit">
+          GUARDAR VEHÍCULO
+        </button>
+      </form>
+
+      <h2>Mis vehículos</h2>
+      ${cards || emptyMessage("Todavía no has registrado vehículos.")}
+      ${localOnlyNotice()}
+    `);
+  }
+
+  // ================================================
+  // MÓDULO: LUGARES ÚTILES
+  // ================================================
+
+  function renderPlaces() {
+    const places = getLocal(STORAGE.places, []);
+
+    const cards = places.map(place => `
+      <article class="enruta-card">
+        <h3>${escapeHTML(place.name)}</h3>
+        <p>
+          <strong>Tipo:</strong> ${escapeHTML(place.type)}<br>
+          <strong>Ubicación:</strong> ${escapeHTML(place.location)}<br>
+          <strong>Teléfono:</strong> ${escapeHTML(place.phone || "No indicado")}
+        </p>
+        <p>${escapeHTML(place.notes || "")}</p>
+        ${deleteButton("place", place.id)}
+      </article>
+    `).join("");
+
+    moduleShell("lugares", `
+      <div class="enruta-card">
+        <h3>Buscar servicios cercanos</h3>
+        <p>
+          Puedes abrir el mapa para localizar estaciones de servicio,
+          hospitales, talleres y otros puntos de apoyo.
+        </p>
+        <a class="enruta-secondary"
+          href="https://www.google.com/maps/search/estaciones+de+servicio/"
+          target="_blank" rel="noopener">
+          VER ESTACIONES EN MAPS
+        </a>
+        <a class="enruta-secondary"
+          href="https://www.google.com/maps/search/hospitales/"
+          target="_blank" rel="noopener">
+          VER HOSPITALES
+        </a>
+        <a class="enruta-secondary"
+          href="https://www.google.com/maps/search/talleres+mecanicos/"
+          target="_blank" rel="noopener">
+          VER TALLERES
+        </a>
+      </div>
+
+      <form class="enruta-form" id="placeForm">
+        <h2>Guardar lugar útil</h2>
+
+        <label>Nombre del lugar</label>
+        <input name="name" required placeholder="Nombre">
+
+        <label>Tipo de servicio</label>
+        <select name="type">
+          <option>Estación de servicio</option>
+          <option>Hospital</option>
+          <option>Taller mecánico</option>
+          <option>Carabineros</option>
+          <option>Descanso</option>
+          <option>Otro</option>
+        </select>
+
+        <label>Ubicación o dirección</label>
+        <input name="location" required placeholder="Dirección">
+
+        <label>Teléfono</label>
+        <input name="phone" type="tel" placeholder="Teléfono">
+
+        <label>Información adicional</label>
+        <textarea name="notes"></textarea>
+
+        <button class="enruta-primary" type="submit">
+          GUARDAR LUGAR
+        </button>
+      </form>
+
+      <h2>Mis lugares guardados</h2>
+      ${cards || emptyMessage("No tienes lugares guardados.")}
+      ${localOnlyNotice()}
+    `);
+  }
+
+  // La PARTE 3 continúa con grupos, comunicación,
+  // perfil de emergencia, eventos e inicialización.
+
+  // ================================================
+  // MÓDULO: GRUPOS DE VIAJE
+  // ================================================
+
+  function renderGroups() {
+    const groups = getLocal(STORAGE.groups, []);
+
+    const cards = groups.map(group => `
+      <article class="enruta-card">
+        <h3>${escapeHTML(group.name)}</h3>
+        <span class="enruta-tag">GRUPO DE VIAJE</span>
+        <p>
+          <strong>Destino:</strong> ${escapeHTML(group.destination)}<br>
+          <strong>Salida:</strong> ${escapeHTML(group.date || "Por definir")}<br>
+          <strong>Organizador:</strong> ${escapeHTML(group.owner)}
+        </p>
+        <p>
+          <strong>Código:</strong>
+          <span>${escapeHTML(group.code)}</span>
+        </p>
+        ${deleteButton("group", group.id)}
+      </article>
+    `).join("");
+
+    moduleShell("grupos", `
+      <form class="enruta-form" id="groupForm">
+        <h2>Crear grupo de viaje</h2>
+
+        <label>Nombre del grupo</label>
+        <input name="name" required placeholder="Ej. Viajeros del norte">
+
+        <label>Destino</label>
+        <input name="destination" required placeholder="Destino del viaje">
+
+        <label>Fecha de salida</label>
+        <input name="date" type="date">
+
+        <button class="enruta-primary" type="submit">
+          CREAR GRUPO
+        </button>
+      </form>
+
+      <h2>Mis grupos</h2>
+      ${cards || emptyMessage("Todavía no has creado grupos.")}
+      ${localOnlyNotice()}
+    `);
+  }
+
+  // ================================================
+  // MÓDULO: COMUNICACIÓN
+  // ================================================
+
+  function renderCommunication() {
+    const messages = getLocal(STORAGE.messages, []);
+
+    const cards = messages.map(message => `
+      <article class="enruta-message">
+        <strong>${escapeHTML(message.title)}</strong>
+        <p>${escapeHTML(message.text)}</p>
+        <small>
+          ${escapeHTML(message.author)} · ${dateText(message.date)}
+        </small>
+        ${deleteButton("message", message.id)}
+      </article>
+    `).join("");
+
+    moduleShell("comunicacion", `
+      <div class="enruta-card">
+        <h3>Centro de comunicación</h3>
+        <p>
+          Espacio para guardar avisos y mensajes de tus viajes.
+          Esta versión no transmite mensajes en tiempo real
+          ni funciona como radio VHF.
+        </p>
+      </div>
+
+      <form class="enruta-form" id="messageForm">
+        <h2>Nuevo mensaje</h2>
+
+        <label>Título</label>
+        <input name="title" required placeholder="Aviso de viaje">
+
+        <label>Mensaje</label>
+        <textarea name="text" required
+          placeholder="Escribe tu mensaje..."></textarea>
+
+        <button class="enruta-primary" type="submit">
+          GUARDAR MENSAJE
+        </button>
+      </form>
+
+      <h2>Mis mensajes</h2>
+      ${cards || emptyMessage("No tienes mensajes guardados.")}
+      ${localOnlyNotice()}
+    `);
+  }
+
+  // ================================================
+  // MÓDULO: PERFIL DE EMERGENCIA
+  // ================================================
+
+  function renderProfile() {
+    const profile = getLocal(STORAGE.profile, {});
+
+    moduleShell("perfil", `
+      <div class="enruta-card enruta-sos">
+        <h3>EMERGENCIA</h3>
+        <p>
+          Si necesitas ayuda inmediata, contacta a los servicios
+          de emergencia correspondientes.
+        </p>
+        <a href="tel:133">CARABINEROS 133</a>
+        <a href="tel:131">AMBULANCIA 131</a>
+        <a href="tel:132">BOMBEROS 132</a>
+      </div>
+
+      <form class="enruta-form" id="profileForm">
+        <h2>Mi información de emergencia</h2>
+
+        <label>Nombre completo</label>
+        <input name="name" required
+          value="${escapeHTML(profile.name || "")}">
+
+        <label>Grupo sanguíneo</label>
+        <select name="blood">
+          <option value="">No informado</option>
+          ${["O+","O-","A+","A-","B+","B-","AB+","AB-"]
+            .map(value => `
+              <option value="${value}"
+                ${profile.blood === value ? "selected" : ""}>
+                ${value}
+              </option>
+            `).join("")}
+        </select>
+
+        <label>Alergias</label>
+        <textarea name="allergies"
+          placeholder="Indica tus alergias">${escapeHTML(profile.allergies || "")}</textarea>
+
+        <label>Enfermedades o condiciones importantes</label>
+        <textarea name="conditions"
+          placeholder="Información médica importante">${escapeHTML(profile.conditions || "")}</textarea>
+
+        <label>Medicamentos importantes</label>
+        <textarea name="medications"
+          placeholder="Medicamentos">${escapeHTML(profile.medications || "")}</textarea>
+
+        <label>Contacto de emergencia</label>
+        <input name="contact"
+          value="${escapeHTML(profile.contact || "")}"
+          placeholder="Nombre del contacto">
+
+        <label>Teléfono de emergencia</label>
+        <input name="phone" type="tel"
+          value="${escapeHTML(profile.phone || "")}"
+          placeholder="+56 9...">
+
+        <button class="enruta-primary" type="submit">
+          GUARDAR MI PERFIL
+        </button>
+      </form>
+
+      <div class="enruta-status">
+        <strong>Privacidad:</strong>
+        Tu información médica se guarda localmente en este dispositivo.
+        Esta versión no la comparte automáticamente con otros conductores.
+      </div>
+    `);
+  }
+
+  // ================================================
+  // GUARDADO DE FORMULARIOS
+  // ================================================
+
+  function formValues(form) {
+    return Object.fromEntries(new FormData(form).entries());
+  }
+
+  function handleFormSubmit(event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+
+    const handlers = {
+      routeForm: () => {
+        const data = formValues(form);
+        const list = getLocal(STORAGE.routes, []);
+
+        list.unshift({
+          id: makeId(),
+          ...data,
+          date: data.date || new Date().toISOString(),
+          createdAt: new Date().toISOString()
+        });
+
+        if (saveLocal(STORAGE.routes, list)) {
+          notify("Ruta guardada correctamente.");
+          renderRoutes();
+        }
+      },
+
+      vehicleForm: () => {
+        const data = formValues(form);
+        const list = getLocal(STORAGE.vehicles, []);
+
+        list.unshift({
+          id: makeId(),
+          ...data,
+          createdAt: new Date().toISOString()
+        });
+
+        if (saveLocal(STORAGE.vehicles, list)) {
+          notify("Vehículo guardado correctamente.");
+          renderVehicles();
+        }
+      },
+
+      placeForm: () => {
+        const data = formValues(form);
+        const list = getLocal(STORAGE.places, []);
+
+        list.unshift({
+          id: makeId(),
+          ...data,
+          createdAt: new Date().toISOString()
+        });
+
+        if (saveLocal(STORAGE.places, list)) {
+          notify("Lugar guardado correctamente.");
+          renderPlaces();
+        }
+      },
+
+      groupForm: () => {
+        const data = formValues(form);
+        const list = getLocal(STORAGE.groups, []);
+
+        const code = Math.random()
+          .toString(36).substring(2, 8).toUpperCase();
+
+        list.unshift({
+          id: makeId(),
+          ...data,
+          code,
+          owner: currentUser?.email || "Conductor",
+          createdAt: new Date().toISOString()
+        });
+
+        if (saveLocal(STORAGE.groups, list)) {
+          notify(
+            "Grupo creado. Código de referencia: " + code +
+            ". Recuerda que todavía no permite unirse a otros usuarios."
+          );
+          renderGroups();
+        }
+      },
+
+      messageForm: () => {
+        const data = formValues(form);
+        const list = getLocal(STORAGE.messages, []);
+
+        list.unshift({
+          id: makeId(),
+          ...data,
+          author: currentUser?.email || "Conductor",
+          date: new Date().toISOString()
+        });
+
+        if (saveLocal(STORAGE.messages, list)) {
+          notify("Mensaje guardado.");
+          renderCommunication();
+        }
+      },
+
+      profileForm: () => {
+        const data = formValues(form);
+
+        if (saveLocal(STORAGE.profile, {
+          ...data,
+          updatedAt: new Date().toISOString()
+        })) {
+          notify("Perfil de emergencia guardado.");
+          renderProfile();
+        }
+      }
+    };
+
+    if (handlers[form.id]) {
+      event.preventDefault();
+
+      if (!requireUser()) return;
+
+      handlers[form.id]();
+    }
+  }
+
+  // ================================================
+  // ELIMINAR REGISTROS
+  // ================================================
+
+  function deleteRecord(type, id) {
+    const settings = {
+      route: [STORAGE.routes, renderRoutes],
+      vehicle: [STORAGE.vehicles, renderVehicles],
+      place: [STORAGE.places, renderPlaces],
+      group: [STORAGE.groups, renderGroups],
+      message: [STORAGE.messages, renderCommunication]
+    };
+
+    const setting = settings[type];
+    if (!setting) return;
+
+    if (!confirm("¿Seguro que deseas eliminar este registro?")) {
+      return;
+    }
+
+    const [storageKey, renderer] = setting;
+    const list = getLocal(storageKey, []);
+    const updated = list.filter(item => item.id !== id);
+
+    if (saveLocal(storageKey, updated)) {
+      notify("Registro eliminado.");
+      renderer();
+    }
+  }
+
+  // ================================================
+  // EVENTOS GENERALES
+  // ================================================
+
+  function initializeEvents() {
+    document.addEventListener("click", async event => {
+      const actionButton = event.target.closest("[data-action]");
+
+      if (actionButton) {
+        const action = actionButton.dataset.action;
+
+        if (action === "home") {
+          goHome();
+          return;
+        }
+
+        if (action === "delete") {
+          deleteRecord(
+            actionButton.dataset.type,
+            actionButton.dataset.id
+          );
+          return;
+        }
+      }
+
+      const logout = event.target.closest("#logoutButton");
+
+      if (logout) {
+        if (!confirm("¿Deseas cerrar tu sesión?")) return;
+
+        try {
+          if (!checkDatabase()) return;
+
+          const { error } = await db.auth.signOut();
+          if (error) throw error;
+
+          currentUser = null;
+          removeUserBar();
+          goHome();
+          showAuth();
+        } catch (error) {
+          notify("No se pudo cerrar sesión: " + error.message);
+        }
+
+        return;
+      }
+
+      const nav = event.target.closest(".nav-item");
+
+      if (nav) {
+        const section = nav.dataset.section;
+
+        if (section) {
+          event.preventDefault();
+          openSection(section);
+        } else if (nav.getAttribute("href") === "#inicio") {
+          event.preventDefault();
+          goHome();
+        }
+      }
+    });
+
+    document.addEventListener("submit", handleFormSubmit);
+  }
+
+  // ================================================
+  // INICIALIZACIÓN
+  // ================================================
+
+  async function initialize() {
+    addStyles();
+    initializeEvents();
+
+    if (location.hash === "#inicio") {
+      goHome();
+    }
+
+    await initializeAuth();
+
+    console.info(
+      "EN RUTA " + VERSION + " iniciado correctamente."
+    );
+  }
+
+  // ================================================
+  // ARRANQUE
+  // ================================================
+
+  initialize().catch(error => {
+    console.error("EN RUTA: Error de inicialización", error);
+    notify("EN RUTA tuvo un problema al iniciarse.");
+  });
+
+})();
+          
