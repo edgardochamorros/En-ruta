@@ -14,7 +14,6 @@ create table if not exists public.ruta360_groups (
  created_by uuid not null references auth.users(id) on delete cascade,
  created_at timestamptz not null default now()
 );
-
 create table if not exists public.ruta360_group_members (
  id uuid primary key default gen_random_uuid(),
  group_id uuid not null references public.ruta360_groups(id) on delete cascade,
@@ -24,16 +23,29 @@ create table if not exists public.ruta360_group_members (
  created_at timestamptz not null default now(),
  unique(group_id,user_id)
 );
-
 create index if not exists ruta360_groups_created_idx on public.ruta360_groups(created_at desc);
 create index if not exists ruta360_members_group_idx on public.ruta360_group_members(group_id);
 create index if not exists ruta360_members_user_idx on public.ruta360_group_members(user_id);
 alter table public.ruta360_groups enable row level security;
 alter table public.ruta360_group_members enable row level security;
 
+-- Funciones SECURITY DEFINER evitan políticas RLS recursivas entre ambas tablas.
+create or replace function public.ruta360_is_group_owner(p_group uuid)
+returns boolean language sql stable security definer set search_path=public as $$
+ select exists(select 1 from public.ruta360_groups g where g.id=p_group and g.created_by=auth.uid());
+$$;
+create or replace function public.ruta360_is_group_member(p_group uuid)
+returns boolean language sql stable security definer set search_path=public as $$
+ select exists(select 1 from public.ruta360_group_members m where m.group_id=p_group and m.user_id=auth.uid() and m.status='active');
+$$;
+revoke all on function public.ruta360_is_group_owner(uuid) from public;
+revoke all on function public.ruta360_is_group_member(uuid) from public;
+grant execute on function public.ruta360_is_group_owner(uuid) to authenticated;
+grant execute on function public.ruta360_is_group_member(uuid) to authenticated;
+
 drop policy if exists "ruta360 groups read" on public.ruta360_groups;
 create policy "ruta360 groups read" on public.ruta360_groups for select to authenticated
-using(is_private=false or created_by=auth.uid() or exists(select 1 from public.ruta360_group_members m where m.group_id=id and m.user_id=auth.uid()));
+using(is_private=false or created_by=auth.uid() or public.ruta360_is_group_member(id));
 drop policy if exists "ruta360 groups create" on public.ruta360_groups;
 create policy "ruta360 groups create" on public.ruta360_groups for insert to authenticated with check(created_by=auth.uid());
 drop policy if exists "ruta360 groups update" on public.ruta360_groups;
@@ -43,27 +55,26 @@ create policy "ruta360 groups delete" on public.ruta360_groups for delete to aut
 
 drop policy if exists "ruta360 members read" on public.ruta360_group_members;
 create policy "ruta360 members read" on public.ruta360_group_members for select to authenticated
-using(user_id=auth.uid() or exists(select 1 from public.ruta360_groups g where g.id=group_id and (g.is_private=false or g.created_by=auth.uid())) or exists(select 1 from public.ruta360_group_members m where m.group_id=group_id and m.user_id=auth.uid() and m.status='active'));
+using(user_id=auth.uid() or public.ruta360_is_group_owner(group_id) or public.ruta360_is_group_member(group_id));
 drop policy if exists "ruta360 members join" on public.ruta360_group_members;
 create policy "ruta360 members join" on public.ruta360_group_members for insert to authenticated with check(user_id=auth.uid() and role='member');
 drop policy if exists "ruta360 members manage" on public.ruta360_group_members;
 create policy "ruta360 members manage" on public.ruta360_group_members for update to authenticated
-using(exists(select 1 from public.ruta360_groups g where g.id=group_id and g.created_by=auth.uid()))
-with check(exists(select 1 from public.ruta360_groups g where g.id=group_id and g.created_by=auth.uid()));
+using(public.ruta360_is_group_owner(group_id)) with check(public.ruta360_is_group_owner(group_id));
 drop policy if exists "ruta360 members leave" on public.ruta360_group_members;
-create policy "ruta360 members leave" on public.ruta360_group_members for delete to authenticated using(user_id=auth.uid());
+create policy "ruta360 members leave" on public.ruta360_group_members for delete to authenticated using(user_id=auth.uid() or public.ruta360_is_group_owner(group_id));
 
 create or replace function public.ruta360_member_status_guard()
 returns trigger language plpgsql security definer set search_path=public as $$
-declare is_private_group boolean;
+declare private_group boolean;
 begin
- select is_private into is_private_group from public.ruta360_groups where id=new.group_id;
+ select is_private into private_group from public.ruta360_groups where id=new.group_id;
  if not found then raise exception 'Grupo no encontrado'; end if;
  if new.role='owner' then
   if not exists(select 1 from public.ruta360_groups where id=new.group_id and created_by=new.user_id) then raise exception 'Administrador no válido'; end if;
   new.status:='active';
  else
-  new.status:=case when is_private_group then 'pending' else 'active' end;
+  new.status:=case when private_group then 'pending' else 'active' end;
  end if;
  return new;
 end; $$;
