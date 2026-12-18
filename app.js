@@ -105,13 +105,13 @@
 
   document.addEventListener("click", event => {
     const button = event.target.closest(
-      "[data-navigate]"
+      "[data-navigate], [data-section]"
     );
 
     if (!button) return;
 
     event.preventDefault();
-    navigate(button.dataset.navigate);
+    navigate(button.dataset.navigate || button.dataset.section);
   });
 
   window.addEventListener("online", () => {
@@ -138,6 +138,8 @@
   console.log(
     `EN RUTA ${VERSION}: aplicación inicializada`
   );
+})();
+
 (() => {
   "use strict";
 
@@ -524,6 +526,20 @@
   };
 
   document.addEventListener("click", event => {
+    const emergencyHomeButton = event.target.closest("#emergencyButton");
+    if (emergencyHomeButton) {
+      event.preventDefault();
+      if (confirm("¿Deseas activar el sistema SOS y obtener tu ubicación?")) activateSOS();
+      return;
+    }
+
+    const profileHomeButton = event.target.closest("#profileButton");
+    if (profileHomeButton) {
+      event.preventDefault();
+      app.navigate("perfil");
+      return;
+    }
+
     const sosButton = event.target.closest("[data-sos]");
 
     if (sosButton) {
