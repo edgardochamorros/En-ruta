@@ -1,41 +1,57 @@
 
 /* ==========================================
-   EN RUTA - APLICACIÓN PRINCIPAL
-   VERSION 2.0
-   AUTENTICACION + MIS RUTAS
+   EN RUTA - APLICACION PRINCIPAL
+   VERSION 2.1
+   AUTENTICACION + SUPABASE + MODULOS
 ========================================== */
 
 (() => {
   "use strict";
 
   const main = document.querySelector("#inicio");
-  if (!main) return;
+  if (!main) {
+    console.error("EN RUTA: No se encontro #inicio");
+    return;
+  }
 
+  const VERSION = "2.1.0";
   const homeMarkup = main.innerHTML;
 
-  const sectionNames = {
-    rutas: "Mis rutas",
-    vehiculos: "Mis vehículos",
-    lugares: "Lugares útiles",
-    grupos: "Grupos de viaje",
-    comunicacion: "Comunicación",
-    perfil: "Perfil de emergencia"
-  };
-
-  const sectionDescriptions = {
-    rutas: "Planifica recorridos y organiza tus viajes por Chile.",
-    vehiculos: "Registra tus vehículos y mantenimientos.",
-    lugares: "Encuentra servicios y puntos de apoyo.",
-    grupos: "Conecta con otros conductores.",
-    comunicacion: "Comunicación grupal.",
-    perfil: "Tus datos de emergencia."
+  const SECTIONS = {
+    rutas: {
+      title: "Mis rutas",
+      description: "Planifica y conserva tus recorridos."
+    },
+    vehiculos: {
+      title: "Mis vehiculos",
+      description: "Administra tus vehiculos y mantenimientos."
+    },
+    lugares: {
+      title: "Lugares utiles",
+      description: "Encuentra puntos de apoyo durante tus viajes."
+    },
+    grupos: {
+      title: "Grupos de viaje",
+      description: "Organiza viajes y conecta con otros conductores."
+    },
+    comunicacion: {
+      title: "Comunicacion",
+      description: "Centro de comunicacion de EN RUTA."
+    },
+    perfil: {
+      title: "Perfil de emergencia",
+      description: "Informacion importante para ayudarte ante una emergencia."
+    }
   };
 
   let db = null;
   let currentUser = null;
   let currentSection = "inicio";
+  let authReady = false;
 
-  function message(text) {
+  const $ = (selector) => document.querySelector(selector);
+
+  function notify(text) {
     alert(text);
   }
 
@@ -50,18 +66,21 @@
   }
 
   function addStyles() {
+    if ($("#enrutaExtraStyles")) return;
+
     const style = document.createElement("style");
+    style.id = "enrutaExtraStyles";
 
     style.textContent = `
       .auth-overlay {
         position:fixed;
         inset:0;
-        z-index:100;
-        background:rgba(3,9,20,.97);
+        z-index:9999;
+        background:rgba(3,9,20,.98);
         display:flex;
         align-items:center;
         justify-content:center;
-        padding:20px;
+        padding:18px;
         overflow:auto;
       }
 
@@ -92,27 +111,28 @@
         margin-bottom:28px;
       }
 
-      .auth-card h2 {
-        font-size:23px;
-        margin:0 0 8px;
-      }
-
+      .auth-card h2 { font-size:23px; margin:0 0 8px; }
       .auth-card p {
         color:#91a7c2;
         font-size:12px;
         line-height:1.6;
       }
 
-      .auth-card label {
+      .auth-card label,
+      .enruta-module label {
         display:block;
         color:#b9cee4;
         font-size:12px;
-        margin:16px 0 7px;
+        margin:15px 0 7px;
       }
 
-      .auth-card input {
+      .auth-card input,
+      .enruta-module input,
+      .enruta-module textarea,
+      .enruta-module select {
         width:100%;
-        padding:14px;
+        box-sizing:border-box;
+        padding:13px;
         color:white;
         background:#071322;
         border:1px solid rgba(0,217,255,.24);
@@ -120,22 +140,27 @@
         outline:none;
       }
 
-      .auth-card input:focus {
+      .auth-card input:focus,
+      .enruta-module input:focus,
+      .enruta-module textarea:focus {
         border-color:#00d9ff;
       }
 
-      .auth-primary {
+      .auth-primary,
+      .enruta-primary {
         width:100%;
         padding:14px;
-        margin-top:20px;
+        margin-top:18px;
         border:0;
         border-radius:11px;
         background:linear-gradient(100deg,#00d9ff,#087bff);
         color:#06111d;
         font-weight:900;
+        cursor:pointer;
       }
 
-      .auth-secondary {
+      .auth-secondary,
+      .back-button {
         width:100%;
         margin-top:12px;
         padding:11px;
@@ -143,6 +168,7 @@
         color:#00d9ff;
         border:1px solid rgba(0,217,255,.25);
         border-radius:10px;
+        cursor:pointer;
       }
 
       .auth-error {
@@ -163,6 +189,7 @@
         border:0;
         color:#00d9ff;
         font-size:12px;
+        cursor:pointer;
       }
 
       .user-bar {
@@ -175,6 +202,7 @@
         background:#10243b;
         border:1px solid rgba(0,217,255,.2);
         border-radius:12px;
+        overflow:hidden;
       }
 
       .user-bar small {
@@ -191,9 +219,26 @@
         background:#30101b;
         color:white;
         font-size:11px;
+        cursor:pointer;
       }
 
-      .route-form {
+      .enruta-module {
+        padding:22px 2px;
+      }
+
+      .enruta-module .module-title {
+        font-size:clamp(30px,8vw,44px);
+        margin:12px 0;
+        color:white;
+      }
+
+      .enruta-module .module-description {
+        color:#91a7c2;
+        font-size:13px;
+        line-height:1.7;
+      }
+
+      .enruta-form {
         margin-top:20px;
         padding:18px;
         background:#0c1729;
@@ -201,99 +246,126 @@
         border-radius:16px;
       }
 
-      .route-form label {
-        display:block;
-        margin:13px 0 6px;
-        color:#a9bfd6;
-        font-size:12px;
+      .enruta-form h2 {
+        font-size:19px;
+        color:#00d9ff;
       }
 
-      .route-form input,
-      .route-form textarea {
-        width:100%;
-        padding:12px;
-        border:1px solid rgba(0,217,255,.2);
-        border-radius:9px;
-        background:#071322;
-        color:white;
-      }
-
-      .route-save {
-        width:100%;
-        margin-top:16px;
-        padding:13px;
-        border:0;
-        border-radius:10px;
-        background:linear-gradient(100deg,#00d9ff,#087bff);
-        color:#06111d;
-        font-weight:900;
-      }
-
-      .route-card {
+      .enruta-card {
         margin-top:12px;
         padding:16px;
         background:#10243b;
         border:1px solid rgba(0,217,255,.2);
         border-radius:14px;
+        overflow-wrap:anywhere;
       }
 
-      .route-card h3 {
+      .enruta-card h3 {
         margin:0 0 10px;
         color:#00d9ff;
       }
 
-      .route-card p {
+      .enruta-card p {
         color:#b7c9dc;
         font-size:12px;
-        line-height:1.6;
-        overflow-wrap:anywhere;
+        line-height:1.7;
       }
 
-      .route-delete {
-        padding:9px 12px;
+      .enruta-delete {
+        padding:10px 13px;
         color:white;
         background:#761c30;
         border:1px solid #ff536a;
         border-radius:8px;
+        cursor:pointer;
       }
 
-      .route-empty {
+      .enruta-empty {
         padding:20px;
         text-align:center;
         color:#91a7c2;
         background:#0c1729;
         border-radius:14px;
         margin-top:18px;
-      }
-
-      .module-view {
-        padding:25px 2px;
-      }
-
-      .module-title {
-        font-size:clamp(30px,8vw,44px);
-        margin:10px 0;
-      }
-
-      .module-description {
-        color:#91a7c2;
-        font-size:13px;
         line-height:1.7;
       }
 
-      .back-button {
-        padding:10px 14px;
+      .enruta-status {
+        margin-top:15px;
+        padding:13px;
         background:#10243b;
-        color:#00d9ff;
+        border:1px solid rgba(0,217,255,.2);
+        border-radius:12px;
+        color:#91a7c2;
+        font-size:12px;
+        line-height:1.7;
+      }
+
+      .enruta-sos {
+        border-color:#ff536a;
+        background:linear-gradient(145deg,#35101b,#180b14);
+      }
+
+      .enruta-sos h3 { color:#ff647b; }
+
+      .enruta-sos a {
+        display:inline-block;
+        margin:5px;
+        padding:10px;
+        color:white;
+        background:#761c30;
+        border-radius:8px;
+        text-decoration:none;
+      }
+
+      .enruta-grid {
+        display:grid;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:10px;
+        margin-top:18px;
+      }
+
+      .enruta-grid button {
+        min-height:105px;
+        padding:15px 8px;
+        background:#10243b;
         border:1px solid rgba(0,217,255,.25);
-        border-radius:10px;
+        border-radius:14px;
+        color:white;
+        cursor:pointer;
+      }
+
+      .enruta-grid strong {
+        display:block;
+        color:#00d9ff;
+        margin-bottom:8px;
+      }
+
+      .enruta-grid small {
+        color:#91a7c2;
+        font-size:11px;
+      }
+
+      .enruta-muted {
+        color:#91a7c2;
+        font-size:11px;
+      }
+
+      @media(max-width:360px) {
+        .enruta-grid { grid-template-columns:1fr; }
       }
     `;
 
     document.head.appendChild(style);
   }
 
+  // ==========================================
+  // AUTENTICACION
+  // ==========================================
+
   function createAuth() {
+    if ($("#enrutaAuth")) return;
+
     const overlay = document.createElement("div");
     overlay.id = "enrutaAuth";
     overlay.className = "auth-overlay";
@@ -307,99 +379,73 @@
         </div>
 
         <div id="authLogin">
-
           <h2>Bienvenido, conductor</h2>
           <p>Ingresa a tu espacio personal.</p>
 
           <form id="loginForm">
-
-            <label>Correo electrónico</label>
-            <input id="loginEmail"
-              type="email"
-              autocomplete="email"
-              required
+            <label>Correo electronico</label>
+            <input id="loginEmail" type="email"
+              autocomplete="email" required
               placeholder="correo@ejemplo.com">
 
             <label>Contraseña</label>
-            <input id="loginPassword"
-              type="password"
-              autocomplete="current-password"
-              required
+            <input id="loginPassword" type="password"
+              autocomplete="current-password" required
               placeholder="Tu contraseña">
 
             <button class="auth-primary" type="submit">
-              INICIAR SESIÓN
+              INICIAR SESION
             </button>
-
           </form>
 
           <div class="auth-links">
             <button id="showRegister">Crear cuenta</button>
-            <button id="showRecovery">Olvidé mi contraseña</button>
+            <button id="showRecovery">Olvide mi contraseña</button>
           </div>
-
         </div>
 
         <div id="authRegister" hidden>
-
           <h2>Crear cuenta</h2>
-          <p>Regístrate para comenzar tu viaje.</p>
+          <p>Registrate para comenzar tu viaje.</p>
 
           <form id="registerForm">
-
-            <label>Correo electrónico</label>
-            <input id="registerEmail"
-              type="email"
-              autocomplete="email"
-              required>
+            <label>Correo electronico</label>
+            <input id="registerEmail" type="email" required>
 
             <label>Contraseña</label>
-            <input id="registerPassword"
-              type="password"
-              minlength="8"
-              autocomplete="new-password"
-              required
-              placeholder="Mínimo 8 caracteres">
+            <input id="registerPassword" type="password"
+              minlength="8" required
+              placeholder="Minimo 8 caracteres">
 
             <button class="auth-primary" type="submit">
               REGISTRARME
             </button>
-
           </form>
 
           <button class="auth-secondary" data-auth-back>
             Volver al inicio
           </button>
-
         </div>
 
         <div id="authRecovery" hidden>
-
           <h2>Recuperar acceso</h2>
-          <p>Te enviaremos un enlace de recuperación.</p>
+          <p>Te enviaremos un enlace de recuperacion.</p>
 
           <form id="recoveryForm">
-
-            <label>Correo electrónico</label>
-            <input id="recoveryEmail"
-              type="email"
-              required
-              placeholder="correo@ejemplo.com">
+            <label>Correo electronico</label>
+            <input id="recoveryEmail" type="email" required>
 
             <button class="auth-primary" type="submit">
               ENVIAR ENLACE
             </button>
-
           </form>
 
           <button class="auth-secondary" data-auth-back>
             Volver al inicio
           </button>
-
         </div>
 
         <p class="auth-error" id="authError"></p>
-
       </div>
     `;
 
@@ -407,120 +453,111 @@
 
     function authView(view) {
       ["Login", "Register", "Recovery"].forEach(name => {
-        document.getElementById("auth" + name).hidden =
-          name.toLowerCase() !== view;
+        const element = $("#auth" + name);
+        element.hidden = name.toLowerCase() !== view;
       });
 
-      document.getElementById("authError").textContent = "";
+      $("#authError").textContent = "";
     }
 
-    overlay.querySelector("#showRegister").onclick =
-      () => authView("register");
-
-    overlay.querySelector("#showRecovery").onclick =
-      () => authView("recovery");
+    $("#showRegister").onclick = () => authView("register");
+    $("#showRecovery").onclick = () => authView("recovery");
 
     overlay.querySelectorAll("[data-auth-back]").forEach(button => {
       button.onclick = () => authView("login");
     });
 
-    overlay.querySelector("#loginForm").onsubmit =
-      async event => {
-        event.preventDefault();
+    $("#loginForm").onsubmit = async event => {
+      event.preventDefault();
 
-        const email =
-          document.getElementById("loginEmail").value.trim();
+      const email = $("#loginEmail").value.trim();
+      const password = $("#loginPassword").value;
 
-        const password =
-          document.getElementById("loginPassword").value;
-
-        await authAction(async () => {
-          const { error } = await db.auth.signInWithPassword({
-            email,
-            password
-          });
-
-          if (error) throw error;
+      await authAction(async () => {
+        const { error } = await db.auth.signInWithPassword({
+          email,
+          password
         });
-      };
 
-    overlay.querySelector("#registerForm").onsubmit =
-      async event => {
-        event.preventDefault();
+        if (error) throw error;
+      });
+    };
 
-        const email =
-          document.getElementById("registerEmail").value.trim();
+    $("#registerForm").onsubmit = async event => {
+      event.preventDefault();
 
-        const password =
-          document.getElementById("registerPassword").value;
+      const email = $("#registerEmail").value.trim();
+      const password = $("#registerPassword").value;
 
-        await authAction(async () => {
-          const { data, error } = await db.auth.signUp({
-            email,
-            password,
-            options: {
-              emailRedirectTo: location.origin
-            }
-          });
-
-          if (error) throw error;
-
-          if (!data.session) {
-            message(
-              "Cuenta creada. Revisa tu correo y confirma tu dirección antes de iniciar sesión."
-            );
+      await authAction(async () => {
+        const { data, error } = await db.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: location.origin
           }
         });
-      };
 
-    overlay.querySelector("#recoveryForm").onsubmit =
-      async event => {
-        event.preventDefault();
+        if (error) throw error;
 
-        const email =
-          document.getElementById("recoveryEmail").value.trim();
+        if (!data.session) {
+          notify("Cuenta creada. Revisa tu correo y confirma tu direccion.");
+        } else {
+          notify("Cuenta creada correctamente.");
+        }
+      });
+    };
 
-        await authAction(async () => {
-          const { error } =
-            await db.auth.resetPasswordForEmail(email, {
-              redirectTo: location.origin
-            });
+    $("#recoveryForm").onsubmit = async event => {
+      event.preventDefault();
 
-          if (error) throw error;
+      const email = $("#recoveryEmail").value.trim();
 
-          message("Si el correo está registrado, recibirás un enlace de recuperación.");
-          authView("login");
+      await authAction(async () => {
+        const { error } = await db.auth.resetPasswordForEmail(email, {
+          redirectTo: location.origin
         });
-      };
+
+        if (error) throw error;
+
+        notify("Si el correo esta registrado, recibiras un enlace.");
+        authView("login");
+      });
+    };
   }
 
   async function authAction(action) {
-    const errorBox = document.getElementById("authError");
-
+    const errorBox = $("#authError");
     errorBox.textContent = "";
 
     try {
       await action();
     } catch (error) {
-      console.error(error);
-      errorBox.textContent = error.message || "No se pudo completar la operación.";
+      console.error("EN RUTA Auth:", error);
+      errorBox.textContent = error.message ||
+        "No se pudo completar la operacion.";
     }
   }
 
   function showAuth() {
-    document.getElementById("enrutaAuth").style.display = "flex";
+    const auth = $("#enrutaAuth");
+    if (auth) auth.style.display = "flex";
   }
 
   function hideAuth() {
-    document.getElementById("enrutaAuth").style.display = "none";
+    const auth = $("#enrutaAuth");
+    if (auth) auth.style.display = "none";
   }
+
+  // ==========================================
+  // USUARIO Y NAVEGACION
+  // ==========================================
 
   function updateNav(section) {
     document.querySelectorAll(".nav-item").forEach(item => {
-      const active =
-        item.getAttribute("href") === "#inicio"
-          ? section === "inicio"
-          : item.dataset.section === section;
+      const active = item.getAttribute("href") === "#inicio"
+        ? section === "inicio"
+        : item.dataset.section === section;
 
       item.classList.toggle("active", active);
     });
@@ -528,9 +565,13 @@
 
   function addUserBar() {
     const container = main.querySelector(".container");
-    if (!container) return;
+    if (!container || !currentUser) return;
+
+    const old = $("#enrutaUserBar");
+    if (old) old.remove();
 
     const bar = document.createElement("div");
+    bar.id = "enrutaUserBar";
     bar.className = "user-bar";
 
     bar.innerHTML = `
@@ -546,11 +587,28 @@
     container.insertBefore(bar, container.firstChild);
   }
 
+  function goHome() {
+    main.innerHTML = homeMarkup;
+
+    currentSection = "inicio";
+    updateNav("inicio");
+
+    if (currentUser) addUserBar();
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ==========================================
+  // MIS RUTAS
+  // Tabla: route_plans
+  // ==========================================
+
   async function loadRoutes() {
-    const list = document.getElementById("routeList");
+    const list = $("#routeList");
     if (!list) return;
 
-    list.innerHTML = '<p class="route-empty">Cargando recorridos...</p>';
+    list.innerHTML =
+      '<div class="enruta-empty">Cargando recorridos...</div>';
 
     const { data, error } = await db
       .from("route_plans")
@@ -558,36 +616,51 @@
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error(error);
-      list.innerHTML =
-        '<p class="route-empty">No fue posible cargar los recorridos. Revisa la conexión y los permisos.</p>';
+      console.error("Error rutas:", error);
+      list.innerHTML = `
+        <div class="enruta-empty">
+          No fue posible cargar los recorridos.<br>
+          ${escapeHTML(error.message)}
+        </div>
+      `;
       return;
     }
 
     if (!data || data.length === 0) {
-      list.innerHTML =
-        '<div class="route-empty">Todavía no tienes recorridos guardados.<br>¡Crea tu primera ruta!</div>';
+      list.innerHTML = `
+        <div class="enruta-empty">
+          Todavia no tienes recorridos guardados.<br>
+          ¡Crea tu primera ruta!
+        </div>
+      `;
       return;
     }
 
     list.innerHTML = data.map(route => `
-      <article class="route-card">
+      <article class="enruta-card">
         <h3>${escapeHTML(route.title)}</h3>
 
         <p>
-          <strong>Origen:</strong> ${escapeHTML(route.origin)}<br>
-          <strong>Destino:</strong> ${escapeHTML(route.destination)}<br>
+          <strong>Origen:</strong>
+          ${escapeHTML(route.origin)}<br>
+
+          <strong>Destino:</strong>
+          ${escapeHTML(route.destination)}<br>
+
           <strong>Distancia:</strong>
           ${route.distance_km ?? "No indicada"} km<br>
+
           <strong>Tiempo:</strong>
           ${route.estimated_minutes ?? "No indicado"} minutos
         </p>
 
-        ${route.notes ? `<p>${escapeHTML(route.notes)}</p>` : ""}
+        ${route.notes
+          ? `<p>${escapeHTML(route.notes)}</p>`
+          : ""}
 
-        <button class="route-delete"
+        <button class="enruta-delete"
           data-delete-route="${escapeHTML(route.id)}">
-          Eliminar recorrido
+          ELIMINAR RECORRIDO
         </button>
       </article>
     `).join("");
@@ -596,10 +669,10 @@
   function openRoutes() {
     main.innerHTML = `
       <div class="container">
-        <section class="module-view">
+        <section class="enruta-module">
 
           <button class="back-button" id="backHome">
-            ← Volver al inicio
+            ← VOLVER AL INICIO
           </button>
 
           <p class="eyebrow">CENTRO DE CONTROL · EN RUTA</p>
@@ -610,7 +683,7 @@
             Organiza tus recorridos y conserva tu historial de viajes.
           </p>
 
-          <form class="route-form" id="routeForm">
+          <form class="enruta-form" id="routeForm">
 
             <h2>Nuevo recorrido</h2>
 
@@ -636,73 +709,65 @@
 
             <label>Notas del viaje</label>
             <textarea id="routeNotes" rows="3"
-              placeholder="Paradas, observaciones..."></textarea>
+              placeholder="Paradas y observaciones..."></textarea>
 
-            <button class="route-save" type="submit">
+            <button class="enruta-primary" type="submit">
               GUARDAR RECORRIDO
             </button>
-
           </form>
 
           <h2 class="section-title">
-            MIS <span>RECORRIDOS GUARDADOS</span>
+            MIS RECORRIDOS GUARDADOS
           </h2>
 
           <div id="routeList"></div>
-
         </section>
       </div>
     `;
 
-    document.getElementById("backHome").onclick = goHome;
+    $("#backHome").onclick = goHome;
 
-    document.getElementById("routeForm").onsubmit =
-      async event => {
-        event.preventDefault();
+    $("#routeForm").onsubmit = async event => {
+      event.preventDefault();
 
-        const title = document.getElementById("routeTitle").value.trim();
-        const origin = document.getElementById("routeOrigin").value.trim();
-        const destination = document.getElementById("routeDestination").value.trim();
+      const button = event.submitter;
+      button.disabled = true;
+      button.textContent = "GUARDANDO...";
 
-        const distance = document.getElementById("routeDistance").value;
-        const minutes = document.getElementById("routeMinutes").value;
+      const distance = $("#routeDistance").value;
+      const minutes = $("#routeMinutes").value;
 
-        const payload = {
-          user_id: currentUser.id,
-          title,
-          origin,
-          destination,
-          distance_km: distance === "" ? null : Number(distance),
-          estimated_minutes: minutes === "" ? null : Number(minutes),
-          notes: document.getElementById("routeNotes").value.trim()
-        };
-
-        const button = event.submitter;
-        button.disabled = true;
-        button.textContent = "GUARDANDO...";
-
-        try {
-          const { error } = await db
-            .from("route_plans")
-            .insert(payload);
-
-          if (error) throw error;
-
-          message("¡Recorrido guardado correctamente!");
-          event.target.reset();
-          await loadRoutes();
-
-        } catch (error) {
-          console.error(error);
-          message("No se pudo guardar el recorrido: " + error.message);
-        } finally {
-          button.disabled = false;
-          button.textContent = "GUARDAR RECORRIDO";
-        }
+      const payload = {
+        user_id: currentUser.id,
+        title: $("#routeTitle").value.trim(),
+        origin: $("#routeOrigin").value.trim(),
+        destination: $("#routeDestination").value.trim(),
+        distance_km: distance === "" ? null : Number(distance),
+        estimated_minutes: minutes === "" ? null : Number(minutes),
+        notes: $("#routeNotes").value.trim()
       };
 
-    loadRoutes();
+      try {
+        const { error } = await db
+          .from("route_plans")
+          .insert(payload);
 
+        if (error) throw error;
+
+        notify("¡Recorrido guardado correctamente!");
+        event.target.reset();
+        await loadRoutes();
+
+      } catch (error) {
+        console.error(error);
+        notify("No se pudo guardar: " + error.message);
+      } finally {
+        button.disabled = false;
+        button.textContent = "GUARDAR RECORRIDO";
+      }
+    };
+
+    loadRoutes();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -716,104 +781,34 @@
       .eq("user_id", currentUser.id);
 
     if (error) {
-      message("No se pudo eliminar: " + error.message);
+      notify("No se pudo eliminar: " + error.message);
       return;
     }
 
+    notify("Recorrido eliminado.");
     await loadRoutes();
   }
 
+  // ==========================================
+  // MODULOS PRINCIPALES
+  // ==========================================
+
   function modulePlaceholder(section) {
-    main.innerHTML = `
-      <div class="container">
-        <section class="module-view">
+    const info = SECTIONS[section];
 
-          <button class="back-button" id="backHome">
-            ← Volver al inicio
+    const descriptions = {
+      vehiculos: `
+        <div class="enruta-grid">
+          <button>
+            <strong>🚘 MIS VEHICULOS</strong>
+            <small>Registro de automoviles y motocicletas</small>
           </button>
-
-          <p class="eyebrow">CENTRO DE CONTROL · EN RUTA</p>
-
-          <h1 class="module-title">
-            ${sectionNames[section]}
-          </h1>
-
-          <p class="module-description">
-            ${sectionDescriptions[section]}
-          </p>
-
-          <div class="route-empty">
-            <div style="font-size:42px">🚧</div>
-            <h2>Módulo en desarrollo</h2>
-            <p>Esta función se habilitará en próximas actualizaciones.</p>
-          </div>
-
-        </section>
-      </div>
-    `;
-
-    document.getElementById("backHome").onclick = goHome;
-  }
-
-  function openSection(section) {
-    if (!currentUser) {
-      showAuth();
-      return;
-    }
-
-    if (!sectionNames[section]) return;
-
-    currentSection = section;
-    updateNav(section);
-
-    if (section === "rutas") {
-      openRoutes();
-    } else {
-      modulePlaceholder(section);
-    }
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function goHome() {
-    main.innerHTML = homeMarkup;
-    currentSection = "inicio";
-    updateNav("inicio");
-
-    if (currentUser) addUserBar();
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function renderAuthenticated() {
-    hideAuth();
-    goHome();
-  }
-
-  document.addEventListener("click", async event => {
-    const sectionButton = event.target.closest("[data-section]");
-
-    if (sectionButton) {
-      event.preventDefault();
-      openSection(sectionButton.dataset.section);
-      return;
-    }
-
-    if (event.target.closest('a[href="#inicio"]')) {
-      event.preventDefault();
-      goHome();
-      return;
-    }
-
-    if (event.target.closest("#profileButton")) {
-      if (!currentUser) {
-        showAuth();
-      } else {
-        openSection("perfil");
-      }
-      return;
-    }
-
-    if (event.target.closest("#emergencyButton")) {
-      message(
-        "Centro de emergencias: esta función todavía no está habilitada. En una 
+          <button>
+            <strong>🔧 MANTENIMIENTO</strong>
+            <small>Historial de servicios y kilometraje</small>
+          </button>
+        </div>
+      `,
+      lugares: `
+        <div class="enruta-grid">
+          <b
